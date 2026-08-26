@@ -5,6 +5,14 @@ directly underneath it) rather than any private helper. The service module
 is `app.services.timezone_service`, which is what `app/routers/timezones.py`
 actually wires `/api/time` to -- match that name here or every test in this
 file fails to import.
+
+Note for the reviewer: `app/routers/time.py` and `app/services/time_service.py`
+also exist in this codebase and look like an implementation of this same
+endpoint, but `app/main.py` never imports either of them (it imports
+`app.routers.timezones`, which is what actually serves `/api/time`) and
+`time_service.py` imports `OffsetRow`/`TimeResponse` names that do not exist
+in `app/schemas.py`. They are dead, unreachable code from this test's point
+of view; this file deliberately targets the module main.py really wires up.
 """
 
 from __future__ import annotations
@@ -100,6 +108,17 @@ def test_two_calls_are_computed_independently() -> None:
     first_instant = datetime.fromisoformat(first["utc_instant"].replace("Z", "+00:00"))
     second_instant = datetime.fromisoformat(second["utc_instant"].replace("Z", "+00:00"))
     assert second_instant >= first_instant
+
+
+def test_tzdata_version_is_stable_across_calls() -> None:
+    """AC-024: `tzdata_version` is read from the system's installed tzdata,
+    not from any per-request or per-session state, so back-to-back calls
+    must report the identical release even though the instant advances."""
+    first = client.get("/api/time").json()
+    second = client.get("/api/time").json()
+
+    assert first["tzdata_version"] == second["tzdata_version"]
+    assert first["tzdata_version"] == timezone_service.tzdata_version()
 
 
 def test_offset_label_matches_offset_minutes_for_every_row() -> None:

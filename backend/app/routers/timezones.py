@@ -1,8 +1,13 @@
 """Routes for the Authoritative Time Service.
 
-One endpoint: the current UTC instant plus the full offset-to-city table,
-both derived from system IANA tzdata for that instant rather than from any
-hard-coded offset or DST rule (US-015).
+Two endpoints, both derived from system IANA tzdata for the instant
+concerned rather than from any hard-coded offset or DST rule (US-015):
+
+- ``GET /api/timezones`` groups every explicitly tracked city by the offset
+  it currently observes, and accepts an optional ``at`` instant.
+- ``GET /api/time`` is the stateless "authoritative time" endpoint (US-006):
+  the current UTC instant plus the full canonical offset table, one row per
+  standard UTC offset, always evaluated for "now".
 """
 
 from datetime import datetime
@@ -10,8 +15,19 @@ from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
-from app.schemas import CityOffsetSchema, OffsetGroupSchema, TimeZoneTableResponse
-from app.services.timezone_service import build_offset_table, tzdata_version
+from app.schemas import (
+    AuthoritativeTimeResponse,
+    CityOffsetSchema,
+    OffsetGroupSchema,
+    OffsetRowSchema,
+    TimeZoneTableResponse,
+)
+from app.services.timezone_service import (
+    build_full_time_table,
+    build_offset_table,
+    format_instant_ms,
+    tzdata_version,
+)
 
 router = APIRouter(prefix="/api", tags=["timezones"])
 
@@ -58,5 +74,28 @@ async def get_timezones(at: AtQuery = None) -> TimeZoneTableResponse:
                 ],
             )
             for group in groups
+        ],
+    )
+
+
+@router.get("/time", response_model=AuthoritativeTimeResponse)
+async def get_time() -> AuthoritativeTimeResponse:
+    """Return the current UTC instant plus the full canonical offset table.
+
+    Stateless: computed fresh from system IANA tzdata for "now" on every
+    call, with no cached or hard-coded offset/DST data anywhere in the path
+    (US-006, US-015).
+    """
+    instant, rows = build_full_time_table()
+    return AuthoritativeTimeResponse(
+        utc_instant=format_instant_ms(instant),
+        tzdata_version=tzdata_version(),
+        offsets=[
+            OffsetRowSchema(
+                offset_label=row.offset_label,
+                offset_minutes=row.offset_minutes,
+                cities=row.cities,
+            )
+            for row in rows
         ],
     )
