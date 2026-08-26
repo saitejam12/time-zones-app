@@ -4,11 +4,9 @@ import { test, expect } from "@playwright/test";
  * US-015 -- Compute offsets and DST from tzdata rather than hard-coded rules.
  *
  * The Authoritative Time Service (GET /api/timezones) is the only surface
- * this ticket touches, and there is no frontend in this repository yet to
- * drive through a browser (see the skipped spec below), so every criterion
- * here is proven as a backend contract: real HTTP calls against the running
- * API, asserting status codes and response shapes the way a client -- not a
- * person -- depends on them.
+ * this ticket touches. Every criterion here is proven as a backend
+ * contract: real HTTP calls against the running API, asserting status codes
+ * and response shapes the way a client -- not a person -- depends on them.
  */
 
 test.describe("AC-055: offsets and DST are evaluated against tzdata for the requested instant, not hard-coded", () => {
@@ -53,6 +51,34 @@ test.describe("AC-055: offsets and DST are evaluated against tzdata for the requ
       params: { at: "2024-03-10T06:59:00" },
     });
     expect(response.status()).toBe(422);
+  });
+
+  test("an instant that isn't ISO 8601 at all is rejected", async ({ request }) => {
+    const response = await request.get("/api/timezones", {
+      params: { at: "not-a-date" },
+    });
+    expect(response.status()).toBe(422);
+  });
+
+  test("`at` accepts any UTC offset, not only 'Z', and resolves the same instant", async ({ request }) => {
+    // The same physical instant expressed as 'Z' and as an explicit -05:00
+    // offset must produce the same row for New York, one second before its
+    // spring-forward transition.
+    const viaZ = await request.get("/api/timezones", { params: { at: "2024-03-10T06:59:00Z" } });
+    const viaOffset = await request.get("/api/timezones", {
+      params: { at: "2024-03-10T01:59:00-05:00" },
+    });
+    expect(viaZ.status()).toBe(200);
+    expect(viaOffset.status()).toBe(200);
+
+    const newYorkOffset = (body: {
+      offsets: Array<{ utc_offset_seconds: number; cities: Array<{ name: string }> }>;
+    }) => body.offsets.find((g) => g.cities.some((c) => c.name === "New York"))?.utc_offset_seconds;
+
+    const zBody = await viaZ.json();
+    const offsetBody = await viaOffset.json();
+    expect(newYorkOffset(zBody)).toBe(-5 * 3600);
+    expect(newYorkOffset(offsetBody)).toBe(-5 * 3600);
   });
 });
 
@@ -110,12 +136,17 @@ test.describe("AC-057: a seasonal, part-year offset row is present exactly when 
   });
 });
 
-// A person never sees /api/timezones directly -- there is no frontend view
-// of the offset table anywhere in this repository yet for US-015 to drive
-// through a browser. Once a UI ticket renders this table, replace this with
-// a real browser spec that reads the on-screen rows the way a person would;
-// until then this is a named gap, not a silent one.
+// A person never sees /api/timezones directly. The World Clock Wall screen
+// (frontend/src/screens/Home.tsx) exists, but it renders a static,
+// hard-coded array of offsets and cities in the component itself and never
+// calls this endpoint -- so there is no wiring yet for a browser-driven
+// spec to exercise, and one would currently pass or fail independently of
+// whether AC-055/056/057 hold on the backend. This is a real integration
+// gap between the two halves of this sprint, not a missing screen; flagged
+// here and in the review notes rather than covered with a spec that would
+// give false confidence. Replace this once Home.tsx fetches from
+// GET /api/timezones.
 test.skip(
-  "a person sees the correct offset table for their locations rendered on screen (no frontend exists yet to drive)",
+  "a person sees the tzdata-derived offset table rendered on screen (frontend does not yet call the backend)",
   async () => {},
 );

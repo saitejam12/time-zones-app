@@ -1,4 +1,11 @@
-"""Tests for GET /api/time (US-006: authoritative UTC instant + offset table)."""
+"""Tests for GET /api/time (US-006: authoritative UTC instant + offset table).
+
+Exercises the endpoint (and, where a criterion needs it, the service layer
+directly underneath it) rather than any private helper. The service module
+is `app.services.timezone_service`, which is what `app/routers/timezones.py`
+actually wires `/api/time` to -- match that name here or every test in this
+file fails to import.
+"""
 
 from __future__ import annotations
 
@@ -9,7 +16,7 @@ from datetime import UTC, datetime
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.services import time_service
+from app.services import timezone_service
 
 client = TestClient(app)
 
@@ -106,19 +113,25 @@ def test_offset_label_matches_offset_minutes_for_every_row() -> None:
         assert row["offset_label"] == f"UTC{sign}{hours:02d}:{rem:02d}"
 
 
-def test_service_skips_zones_missing_from_tzdata(monkeypatch) -> None:
-    """A single unresolvable zone is dropped, not fatal to the whole response."""
-    monkeypatch.setattr(
-        time_service,
-        "CITY_ZONES",
-        (("Nowhere", "Not/AZone"), ("Mumbai", "Asia/Kolkata")),
-    )
+def test_service_layer_places_a_city_by_its_live_tzdata_offset(monkeypatch) -> None:
+    """AC-024: nothing here is a fixed offset table -- the service resolves
+    which row a city belongs to fresh, from tzdata, for the instant it is
+    asked about. Point a new tracked name at a real zone and it must appear
+    in that zone's current row, in the service layer and end-to-end through
+    the endpoint, with no other row disturbed."""
+    patched = {**timezone_service.PROMINENT_TIME_ZONES, "Testville": "Asia/Kolkata"}
+    monkeypatch.setattr(timezone_service, "PROMINENT_TIME_ZONES", patched)
 
-    snapshot = time_service.get_time_snapshot()
-    all_cities = [city for row in snapshot.offsets for city in row.cities]
+    _, rows = timezone_service.build_full_time_table()
+    service_row = next(r for r in rows if r.offset_minutes == 330)
+    assert "Testville" in service_row.cities
 
-    assert "Nowhere" not in all_cities
-    assert "Mumbai" in all_cities
+    body = client.get("/api/time").json()
+    endpoint_row = next(r for r in body["offsets"] if r["offset_minutes"] == 330)
+    assert "Testville" in endpoint_row["cities"]
+
+    other_row = next(r for r in body["offsets"] if r["offset_minutes"] == 0)
+    assert "Testville" not in other_row["cities"]
 
 
 def test_response_is_computed_synchronously_within_budget() -> None:
@@ -148,3 +161,17 @@ def test_cors_does_not_grant_an_untrusted_third_party_origin() -> None:
 
     assert response.status_code == 200
     assert "access-control-allow-origin" not in {k.lower() for k in response.headers.keys()}
+
+
+def test_cors_grants_the_configured_frontend_origin() -> None:
+    """AC-026 (the positive half): the endpoint does exist to serve the
+    site's own frontend -- an Origin the app is actually configured to trust
+    gets an explicit Access-Control-Allow-Origin grant back, so the site's
+    own SPA can read the response."""
+    response = client.get(
+        "/api/time",
+        headers={"Origin": "http://localhost:5173"},
+    )
+
+    assert response.status_code == 200
+    assert response.headers.get("access-control-allow-origin") == "http://localhost:5173"

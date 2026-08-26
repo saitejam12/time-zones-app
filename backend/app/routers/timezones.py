@@ -6,6 +6,7 @@ hard-coded offset or DST rule (US-015).
 """
 
 from datetime import datetime
+from typing import Annotated
 
 from fastapi import APIRouter, HTTPException, Query
 
@@ -14,18 +15,19 @@ from app.services.timezone_service import build_offset_table, tzdata_version
 
 router = APIRouter(prefix="/api", tags=["timezones"])
 
-
-@router.get("/timezones", response_model=TimeZoneTableResponse)
-async def get_timezones(
-    at: datetime
-    | None = Query(
-        default=None,
+AtQuery = Annotated[
+    datetime | None,
+    Query(
         description=(
             "ISO 8601 instant, with a UTC offset or 'Z', to evaluate tzdata "
             "against. Defaults to the current instant."
         ),
     ),
-) -> TimeZoneTableResponse:
+]
+
+
+@router.get("/timezones", response_model=TimeZoneTableResponse)
+async def get_timezones(at: AtQuery = None) -> TimeZoneTableResponse:
     """Return an instant and the offset-to-city table computed for it.
 
     The table is rebuilt from system IANA tzdata on every call for the exact

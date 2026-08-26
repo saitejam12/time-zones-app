@@ -50,3 +50,29 @@ class TimeZoneTableResponse(BaseModel):
     instant: datetime
     tzdata_version: str
     offsets: list[OffsetGroupSchema]
+
+
+class OffsetRowSchema(BaseModel):
+    """One row of the full UTC offset table: a canonical offset and whichever
+    of the tracked prominent cities currently sit at it.
+
+    Every canonical offset gets a row, so ``cities`` may legitimately be
+    empty for an offset nothing tracked currently observes (US-006).
+    """
+
+    offset_label: str
+    offset_minutes: int
+    cities: list[str]
+
+
+class AuthoritativeTimeResponse(BaseModel):
+    """The response for ``GET /api/time``.
+
+    Stateless: every field is derived solely from the instant the request was
+    handled at and the system's IANA tzdata, so it carries no session, cookie
+    or other stored state (US-006).
+    """
+
+    utc_instant: str
+    tzdata_version: str
+    offsets: list[OffsetRowSchema]

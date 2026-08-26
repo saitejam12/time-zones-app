@@ -29,6 +29,21 @@ test.describe("AC-026: /api/time is not exposed as a third-party integration poi
     expect(response.headers()["access-control-allow-origin"]).toBeUndefined();
   });
 
+  test("the site's own configured frontend origin does receive an Access-Control-Allow-Origin grant", async ({
+    request,
+  }) => {
+    // The complement of the case above: the endpoint isn't locked down
+    // entirely, it exists specifically to serve the site's own frontend --
+    // so the origin the backend is actually configured to trust (the local
+    // equivalent of the deployed CloudFront origin) gets the grant back.
+    const response = await request.get(`${API_BASE_URL}/api/time`, {
+      headers: { Origin: "http://localhost:5173" },
+    });
+
+    expect(response.status()).toBe(200);
+    expect(response.headers()["access-control-allow-origin"]).toBe("http://localhost:5173");
+  });
+
   test.skip(
     "the endpoint is not listed in any published developer documentation or embeddable widget -- an editorial/deployment fact, not something a request against the running service can verify",
     () => {},

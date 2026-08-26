@@ -1,11 +1,8 @@
 import React from "react";
 
-import * as UI from "@/lib/ui";
 import { Icons } from "@/lib/icons";
 import { brand } from "@/lib/brand";
 import { useNavigate } from "@/lib/navigate";
-
-const { ChevronRight, Clock, AlertCircle } = Icons;
 
 const OFFSETS = [
   { min: -720, cities: [], note: "No permanently inhabited locations" },
@@ -92,7 +89,7 @@ function clockText(p, hour12) {
   return { hh: String(h), mm: pad2(p.m), ss: pad2(p.s), mer };
 }
 
-function FlipDigit({ ch, color, className, opacity }) {
+function FlipDigit({ ch, color, className, opacity = 1 }) {
   return (
     <span
       className={"relative inline-block rounded-[4px] text-center italic " + className}
@@ -114,7 +111,7 @@ function FlipDigit({ ch, color, className, opacity }) {
   );
 }
 
-function FlipNumber({ text, color, className, opacity }) {
+function FlipNumber({ text, color, className, opacity = 1 }) {
   return (
     <span className="inline-flex items-center gap-[2px]">
       {String(text)
@@ -132,7 +129,7 @@ function detectVisitor() {
     const min = -new Date().getTimezoneOffset();
     if (typeof min !== "number" || Number.isNaN(min)) return { zone: null, min: null };
     return { zone: zone, min: min };
-  } catch (e) {
+  } catch {
     return { zone: null, min: null };
   }
 }
@@ -191,7 +188,8 @@ export default function Screen() {
   const utcParts = partsFor(serverMs, 0);
 
   const nextIn = Math.max(0, RESYNC_MS - (now - lastSync));
-  const nextInText = pad2(Math.floor(nextIn / 60000)) + ":" + pad2(Math.floor((nextIn % 60000) / 1000));
+  const nextInText =
+    pad2(Math.floor(nextIn / 60000)) + ":" + pad2(Math.floor((nextIn % 60000) / 1000));
   const lastSyncParts = partsFor(lastSync + drift, 0);
 
   const driftAbs = (Math.abs(drift) / 1000).toFixed(1);
@@ -223,8 +221,8 @@ export default function Screen() {
                 World Clock Wall
               </h1>
               <p className="mt-1.5 text-sm" style={{ color: neutral }}>
-                Live time in every UTC offset, {OFFSETS.length} rows from UTC&minus;12:00 to UTC+14:00.
-                Served from one authoritative clock.
+                Live time in every UTC offset, {OFFSETS.length} rows from UTC&minus;12:00 to
+                UTC+14:00. Served from one authoritative clock.
               </p>
             </div>
 
@@ -265,7 +263,9 @@ export default function Screen() {
                 }}
               >
                 <span
-                  className={"inline-block h-1.5 w-1.5 rounded-full " + (syncing ? "animate-pulse" : "")}
+                  className={
+                    "inline-block h-1.5 w-1.5 rounded-full " + (syncing ? "animate-pulse" : "")
+                  }
                   style={{ backgroundColor: stale ? amber : accent }}
                 />
                 {syncing ? "Syncing…" : stale ? "Stale" : "Live"}
@@ -278,13 +278,16 @@ export default function Screen() {
         {stale && (
           <div
             className="mb-4 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg px-4 py-3"
-            style={{ backgroundColor: "rgba(255,176,32,0.10)", border: "1px solid rgba(255,176,32,0.30)" }}
+            style={{
+              backgroundColor: "rgba(255,176,32,0.10)",
+              border: "1px solid rgba(255,176,32,0.30)",
+            }}
           >
             <Icons.AlertCircle className="h-4 w-4 shrink-0" style={{ color: amber }} />
             <p className="text-sm flex-1 min-w-[16rem]" style={{ color: "#F2E2C4" }}>
-              Couldn&rsquo;t reach the time server. The wall is still ticking from the last good sync at{" "}
-              {pad2(lastSyncParts.h)}:{pad2(lastSyncParts.m)}:{pad2(lastSyncParts.s)} UTC, so times may be
-              slightly stale.
+              Couldn&rsquo;t reach the time server. The wall is still ticking from the last good
+              sync at {pad2(lastSyncParts.h)}:{pad2(lastSyncParts.m)}:{pad2(lastSyncParts.s)} UTC,
+              so times may be slightly stale.
             </p>
             <button
               onClick={() => doSync(true)}
@@ -299,13 +302,19 @@ export default function Screen() {
         {/* Anchor strip */}
         <div
           className="mb-4 grid gap-y-4 gap-x-8 rounded-xl px-5 py-4 sm:grid-cols-[minmax(0,1fr)_auto]"
-          style={{ backgroundColor: "rgba(255,255,255,0.035)", border: "1px solid rgba(255,255,255,0.07)" }}
+          style={{
+            backgroundColor: "rgba(255,255,255,0.035)",
+            border: "1px solid rgba(255,255,255,0.07)",
+          }}
         >
           <div className="flex items-baseline gap-4">
             {visitorParts ? (
               <>
                 <div>
-                  <div className="text-[11px] uppercase tracking-[0.14em]" style={{ color: neutral }}>
+                  <div
+                    className="text-[11px] uppercase tracking-[0.14em]"
+                    style={{ color: neutral }}
+                  >
                     Your time zone
                   </div>
                   <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2">
@@ -353,8 +362,8 @@ export default function Screen() {
                   </div>
                   <div className="mt-1.5 text-xs" style={{ color: neutral }}>
                     {visitorParts.weekday} {visitorParts.day} {visitorParts.month}{" "}
-                    {new Date(serverMs + visitor.min * 60000).getUTCFullYear()} &middot; detected from your
-                    browser, never stored
+                    {new Date(serverMs + visitor.min * 60000).getUTCFullYear()} &middot; detected
+                    from your browser, never stored
                   </div>
                 </div>
               </>
@@ -364,8 +373,8 @@ export default function Screen() {
                   Your time zone
                 </div>
                 <div className="mt-1.5 text-sm" style={{ color: "#D6DCD8" }}>
-                  Your browser didn&rsquo;t report a usable time zone, so no row is highlighted. Everything
-                  else on the wall is unaffected.
+                  Your browser didn&rsquo;t report a usable time zone, so no row is highlighted.
+                  Everything else on the wall is unaffected.
                 </div>
               </div>
             )}
@@ -489,7 +498,10 @@ export default function Screen() {
                         </span>
                       </span>
                     ) : (
-                      <span className="hidden md:inline" style={{ color: "rgba(139,148,143,0.35)" }}>
+                      <span
+                        className="hidden md:inline"
+                        style={{ color: "rgba(139,148,143,0.35)" }}
+                      >
                         same day
                       </span>
                     )}
