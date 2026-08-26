@@ -109,3 +109,30 @@ def test_tzdata_version_returns_a_string() -> None:
     version = tzdata_version()
     assert isinstance(version, str)
     assert version
+
+
+def test_dst_rule_is_read_from_tzdata_for_the_year_requested_not_hardcoded() -> None:
+    """AC-055: no hard-coded DST dates -- the historical US rule change proves it.
+
+    Through 2006, US DST ended on the last Sunday of October; from 2007
+    onward (the Energy Policy Act of 2005) it ends on the first Sunday of
+    November instead. 2024-era rules were in effect when this was written, so
+    a table that silently applied "today's" rule to every year -- rather than
+    asking tzdata for the rule that actually applied at the requested instant
+    -- would get 2006 wrong: it would keep New York on DST past the last
+    Sunday of October 2006 (Oct 29), all the way to the modern first-Sunday-
+    of-November cutover (Nov 5, 2006). Correct, tzdata-driven resolution
+    already has New York back on standard time by then.
+    """
+    just_after_2006_transition = datetime(2006, 10, 30, 12, 0, tzinfo=timezone.utc)
+
+    new_york = resolve_city("New York", "America/New_York", just_after_2006_transition)
+
+    assert new_york.is_dst is False
+    assert new_york.utc_offset_seconds == -5 * 3600
+
+    _, groups = build_offset_table(just_after_2006_transition)
+    est_group = _find_group(groups, -5 * 3600)
+    edt_group = _find_group(groups, -4 * 3600)
+    assert "New York" in _cities_in(est_group)
+    assert "New York" not in _cities_in(edt_group)

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import time
 from datetime import UTC, datetime
 
 from fastapi.testclient import TestClient
@@ -118,3 +119,32 @@ def test_service_skips_zones_missing_from_tzdata(monkeypatch) -> None:
 
     assert "Nowhere" not in all_cities
     assert "Mumbai" in all_cities
+
+
+def test_response_is_computed_synchronously_within_budget() -> None:
+    """AC-025: nothing here is a network round-trip or a cache miss -- the
+    handler resolves the whole table from in-process tzdata lookups, so an
+    in-process call comes back in a small fraction of a normal page-load
+    budget. This is a smoke check on the computation itself, not a substitute
+    for load testing hundreds-to-thousands of daily visits in a deployed
+    environment (that belongs to infra, not this suite)."""
+    started = time.perf_counter()
+    response = client.get("/api/time")
+    elapsed = time.perf_counter() - started
+
+    assert response.status_code == 200
+    assert elapsed < 0.5
+
+
+def test_cors_does_not_grant_an_untrusted_third_party_origin() -> None:
+    """AC-026: the endpoint is not published as a third-party integration
+    point -- an Origin the app has not been configured to trust gets no
+    Access-Control-Allow-Origin grant back, so a browser on an unrelated
+    site cannot read the response even though there is no auth gate."""
+    response = client.get(
+        "/api/time",
+        headers={"Origin": "https://some-unrelated-third-party.example"},
+    )
+
+    assert response.status_code == 200
+    assert "access-control-allow-origin" not in {k.lower() for k in response.headers.keys()}
