@@ -1,1 +1,1 @@
-"""Generated routers: one per architecture component that owns endpoints."""
+"""One router module per architecture component that owns endpoints."""
